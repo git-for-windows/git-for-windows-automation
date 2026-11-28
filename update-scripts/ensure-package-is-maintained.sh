@@ -5,6 +5,10 @@ test $# = 1 || {
 	exit 1
 }
 
+# The GitForWindowsHelper GitHub App mirrors this list in
+# `isPackageMaintained()` (GitForWindowsHelper/component-updates.js in
+# https://github.com/git-for-windows/gfw-helper-github-app); keep both
+# lists in sync.
 case "$1" in
 bash|curl|git-extra|git-for-windows-keyring|\
 msys2-runtime|msys2-runtime-3.3|openssh|openssl|pkgconf|\
