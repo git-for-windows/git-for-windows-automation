@@ -42,6 +42,11 @@ else
 
 	desc="$(git -C "$git_git_dir" describe --match 'v[0-9]*[0-9]' --exclude='*-[0-9]*' --first-parent "$git_rev")" &&
 	base_tag=${desc%%-[1-9]*} &&
+	newer_candidate="$(git -C "$git_git_dir" log --format=%D $base_tag..$git_rev |
+		sed -n 's/.*tag: \([^ ]*\.windows\.[^ ]*\).*/\1/gp' |
+		sort -VR |
+		head -n 1)" &&
+	base_tag="${newer_candidate:-$base_tag}" &&
 	case "$base_tag" in
 	"$desc") die "Revision '$git_rev' already tagged as $base_tag";;
 	*.windows.*)
