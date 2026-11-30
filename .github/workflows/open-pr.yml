@@ -180,6 +180,10 @@ jobs:
             fi
           fi &&
           update_script="$GITHUB_WORKSPACE/update-scripts/version/$PACKAGE_TO_UPGRADE"
+          # MSYS2 sets GnuTLS' `pkgver` directly; these updaters edit ours.
+          case "$UPSTREAM,$PACKAGE_TO_UPGRADE" in
+          true,gnutls|true,mingw-w64-gnutls) update_script=;;
+          esac
           if test -f "$update_script"
           then
             $update_script "$UPGRADE_TO_VERSION" &&
