@@ -63,6 +63,19 @@ Changing any of these without updating `gfw-helper-github-app` will break the au
 | `build-and-deploy.yml` | `/deploy` command on PRs | Builds Pacman packages and deploys to Azure Blob Storage |
 | `updpkgsums.yml` | `/updpkgsums` command on PRs | Updates checksums in PKGBUILD files |
 
+Git for Windows *shadows* a few MSYS2 packages: it builds its own
+versions and serves them from
+[its Pacman repository](https://github.com/git-for-windows/pacman-repo).
+Recently, many have been *unshadowed*, i.e. Git for Windows uses MSYS2's
+builds again. `open-pr.yml` and `build-and-deploy.yml` refuse packages
+that are missing from `update-scripts/ensure-package-is-maintained.sh`,
+except for upstream updates and `innosetup`. Shadowing a package anew
+starts with adding it there and to `isPackageMaintained()` in the
+GitForWindowsHelper App.
+To find the package base of a published package, read `%BASE%` from
+the package database, e.g.
+`tar Oxf /var/lib/pacman/sync/git-for-windows-aarch64.db <pkg>/desc`.
+
 With `upstream: true`, `open-pr.yml` prepares the usual version branch
 against MSYS2's `master` in the Git for Windows fork, skipping deployment
 and the Git for Windows PR. The workflow run links to the upstream PR.

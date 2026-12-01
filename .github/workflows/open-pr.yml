@@ -67,6 +67,12 @@ jobs:
           echo "REPO=$repo" >>$GITHUB_ENV &&
           echo "repo=$repo" >>$GITHUB_OUTPUT
       - uses: actions/checkout@v7
+      - name: Check downstream package maintenance
+        if: ${{ !inputs.upstream && inputs.package != 'innosetup' }}
+        shell: bash
+        run: |
+          sh ./update-scripts/ensure-package-is-maintained.sh \
+            "$PACKAGE_TO_UPGRADE"
         # Since we want to operate on _another_ repository, we sadly cannot use:
         #
         # permissions:
@@ -174,6 +180,10 @@ jobs:
             fi
           fi &&
           update_script="$GITHUB_WORKSPACE/update-scripts/version/$PACKAGE_TO_UPGRADE"
+          # MSYS2 sets GnuTLS' `pkgver` directly; these updaters edit ours.
+          case "$UPSTREAM,$PACKAGE_TO_UPGRADE" in
+          true,gnutls|true,mingw-w64-gnutls) update_script=;;
+          esac
           if test -f "$update_script"
           then
             $update_script "$UPGRADE_TO_VERSION" &&
