@@ -41,7 +41,7 @@ module.exports = async (context, hostname, method, requestPath, body, headers) =
         } else {
             if (typeof body === 'object') body = JSON.stringify(body)
             headers['Content-Type'] = 'application/json'
-            headers['Content-Length'] = body.length
+            headers['Content-Length'] = Buffer.byteLength(body, 'utf8')
             writeBody = req => {
                 req.write(body)
                 req.end()
