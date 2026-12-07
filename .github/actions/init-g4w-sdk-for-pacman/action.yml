@@ -20,7 +20,9 @@ runs:
           https://github.com/git-for-windows/git-sdk-64 .tmp &&
         rev="$(git -C .tmp rev-parse HEAD)" &&
         echo "rev=$rev" >>$GITHUB_OUTPUT &&
-        echo "cache-key=g4w-sdk${{ inputs.include-makepkg != 'false' && '+makepkg' || '' }}-$rev" >>$GITHUB_OUTPUT
+        printf 'cache-key=g4w-sdk-v2%s-%s\n' \
+          "${{ inputs.include-makepkg != 'false' && '+makepkg' || '' }}" \
+          "$rev" >>$GITHUB_OUTPUT
     - name: restore cached git-sdk-64 subset
       id: restore-g4w-sdk
       uses: actions/cache/restore@v5
@@ -45,6 +47,7 @@ runs:
         git show HEAD:.sparse/minimal-sdk >"$sparse" &&
         cat >>"$sparse" <<-EOF &&
         /etc/makepkg.conf
+        /etc/makepkg_mingw.d/
         /usr/bin/base64.exe
         /usr/bin/gettext.exe
         /usr/bin/makepkg
