@@ -18,7 +18,7 @@ runs:
       run: |
         git clone --bare --depth=1 --single-branch --branch=main --filter=blob:none \
           https://github.com/git-for-windows/git-sdk-64 .tmp &&
-        rev="$(git -C .tmp rev-parse HEAD)" &&
+        rev="$(git --git-dir=.tmp rev-parse HEAD)" &&
         echo "rev=$rev" >>$GITHUB_OUTPUT &&
         printf 'cache-key=g4w-sdk-v2%s-%s\n' \
           "${{ inputs.include-makepkg != 'false' && '+makepkg' || '' }}" \
@@ -37,8 +37,8 @@ runs:
       env:
         GIT_CONFIG_PARAMETERS: "'checkout.workers=56'"
       run: |
-        git -C .tmp config extensions.worktreeConfig true &&
-        git -C .tmp worktree add --no-checkout --detach "$PWD/.sdk" &&
+        git --git-dir=.tmp config extensions.worktreeConfig true &&
+        git --git-dir=.tmp worktree add --no-checkout --detach "$PWD/.sdk" &&
         cd .sdk &&
         git config --worktree core.sparseCheckout true &&
         git config --worktree core.bare false &&
