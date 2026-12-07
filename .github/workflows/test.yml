@@ -1,0 +1,12 @@
+name: Tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    if: github.event.repository.owner.login == 'git-for-windows'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/init-g4w-sdk-for-pacman
+      - run: node --test
