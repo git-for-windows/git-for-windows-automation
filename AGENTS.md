@@ -352,7 +352,14 @@ Package-specific version update scripts in `update-scripts/version/` run during 
 
 ## Validating Changes
 
-This repository has no local `npm test` or lint scripts. When making changes, validate by:
+Run `node --test` to test locally. The SDK subset test uses
+`D:\git-sdk-64` by default, or `GIT_SDK_PATH` if set. It uses the SDK's
+local `github/main` ref when available, otherwise `HEAD`; set
+`SDK_REVISION` to select another SDK commit. Set `AUTOMATION_REVISION` to
+test the action at another commit instead of the working tree. Local SDK
+subsets are reused in `.test-sdk/`.
+
+When making changes, also validate by:
 
 1. **Workflow filenames**: Check that any renamed workflows are also updated in `gfw-helper-github-app` dispatch logic.
 
