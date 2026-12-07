@@ -322,6 +322,22 @@ When an AI agent operates inside a Git SDK, it should expect this layout and can
 
 ## Known Pitfalls
 
+### SDK subset regressions
+
+For an SDK file change, compare the exact SDK revisions and inspect
+`var/lib/pacman/local/<package-version>/files` in each revision to find
+its owning package and version. Trace the package change upstream before
+attributing the regression to the SDK itself.
+
+When a CI cache stores generated artifacts, ensure its key accounts for
+the inputs that determine their contents. If an input is not represented
+in the key, change the key when that input changes. Verify the intended
+behavior on both cache hits and misses.
+
+Turn a regression reproducer into an automated test when feasible;
+verify that it fails without the fix rather than treating it as a
+throwaway fixture.
+
 ### Sparse checkout and `--no-checkout` worktrees
 
 When a worktree is created with `--no-checkout`, its index starts empty. Even after `sparse-checkout set <cone>` and `checkout <ref> -- <path>`, only the explicitly checked-out paths are staged. A bare `git commit` (without a pathspec) will compare this sparse index against the parent and treat every path outside the cone as a deletion. Always pass a pathspec to `git commit` in such worktrees to limit the commit to the intended paths.
