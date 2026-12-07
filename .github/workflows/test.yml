@@ -1,6 +1,13 @@
 name: Tests
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/actions/init-g4w-sdk-for-pacman/action.yml
+      - test/sdk-subset.test.js
+      - .github/workflows/test.yml
 
 jobs:
   test:
