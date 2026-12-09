@@ -1,0 +1,17 @@
+name: JavaScript tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '**.js'
+      - .github/workflows/js-tests.yml
+
+jobs:
+  test:
+    if: github.event.repository.owner.login == 'git-for-windows'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test test/check-runs.test.js
