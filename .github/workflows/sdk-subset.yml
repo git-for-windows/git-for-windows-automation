@@ -1,4 +1,4 @@
-name: Tests
+name: SDK subset
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     paths:
       - .github/actions/init-g4w-sdk-for-pacman/action.yml
       - test/sdk-subset.test.js
-      - .github/workflows/test.yml
+      - .github/workflows/sdk-subset.yml
   schedule:
     - cron: '17 3 * * 1'
 
@@ -18,4 +18,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/init-g4w-sdk-for-pacman
-      - run: node --test
+      - run: node --test test/sdk-subset.test.js

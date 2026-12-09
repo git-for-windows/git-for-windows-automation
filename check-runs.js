@@ -57,14 +57,15 @@ const getOrCreateCheckRun = async (context, token, owner, repo, ref, checkRunNam
   return id
 }
 
-const updateCheckRun = async (context, token, owner, repo, checkRunId, appendText, conclusion, title, summary) => {
+const updateCheckRun = async (context, token, owner, repo, checkRunId, appendText, conclusion, title, summary, output) => {
   const githubApiRequest = require('./github-api-request')
-  let { output } = await githubApiRequest(
+  if (output) output = { ...output }
+  else ({ output } = await githubApiRequest(
     context,
     token,
     'GET',
     `/repos/${owner}/${repo}/check-runs/${checkRunId}`
-  )
+  ))
 
   if (title) output.title = title
   if (summary) output.summary = summary
@@ -72,17 +73,39 @@ const updateCheckRun = async (context, token, owner, repo, checkRunId, appendTex
 
   const statusUpdate = conclusion ? { status: 'completed', conclusion } : {}
 
-  await githubApiRequest(
-    context,
-    token,
-    'PATCH',
-    `/repos/${owner}/${repo}/check-runs/${checkRunId}`, {
-      output,
-      ...statusUpdate
-    }
-  )
+  // Sending the same complete update again is safe, so retry with growing delays
+  const retryDelays = [5000, 10000, 20000]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const checkRun = await githubApiRequest(
+        context,
+        token,
+        'PATCH',
+        `/repos/${owner}/${repo}/check-runs/${checkRunId}`, {
+          output,
+          ...statusUpdate
+        }
+      )
 
-  return output.text
+      // A successful HTTP status alone does not prove that the update took effect
+      const mismatched = [
+        checkRun?.id !== checkRunId && 'id',
+        ...['title', 'summary', 'text']
+          .filter(key => checkRun?.output?.[key] !== output[key]),
+        ...Object.keys(statusUpdate)
+          .filter(key => checkRun?.[key] !== statusUpdate[key])
+      ].filter(Boolean)
+      if (mismatched.length) {
+        throw new Error(`Check Run ${checkRunId} did not accept the update (mismatched: ${mismatched.join(', ')})`)
+      }
+
+      return output
+    } catch (e) {
+      if (attempt >= retryDelays.length) throw e
+      context.log(`Retrying in ${retryDelays[attempt] / 1000} seconds after:`, e)
+      await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]))
+    }
+  }
 }
 
 const crypto = require('crypto')
@@ -187,6 +210,8 @@ const initCheckRunState =  async (context, setSecret, appId, privateKey, owner, 
     ))
     state.ref = ref
     state.checkRunName = checkRunName
+    state.output = undefined
+    state.outputJob = process.env.GITHUB_JOB
     state.title = title
     state.summary = summary
     state.text = text
@@ -199,7 +224,7 @@ const initCheckRunState =  async (context, setSecret, appId, privateKey, owner, 
 
     await state.refreshToken()
 
-    state.text = await updateCheckRun(
+    state.output = await updateCheckRun(
       context,
       state.accessToken,
       state.owner,
@@ -208,9 +233,13 @@ const initCheckRunState =  async (context, setSecret, appId, privateKey, owner, 
       appendText,
       conclusion,
       title,
-      summary
+      summary,
+      // The state file is also copied to other jobs, which must read from GitHub
+      state.outputJob === process.env.GITHUB_JOB ? state.output : undefined
     )
+    state.text = state.output.text
     state.conclusion = conclusion
+    state.store()
   }
 
   state.store()
