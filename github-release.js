@@ -52,7 +52,7 @@ const getWorkflowRunArtifactsURLs = async (context, token, owner, repo, workflow
     'GET',
     `/repos/${owner}/${repo}/actions/runs/${workflowRunId}/artifacts`
   )
-  return artifacts.reduce((map, e) => {
+  return artifacts.sort((a, b) => a.id - b.id).reduce((map, e) => {
     map[e.name] = e.archive_download_url
     return map
   }, {})
