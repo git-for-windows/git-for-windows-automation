@@ -1,0 +1,21 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/actions/init-g4w-sdk-for-pacman/action.yml
+      - test/sdk-subset.test.js
+      - .github/workflows/test.yml
+  schedule:
+    - cron: '17 3 * * 1'
+
+jobs:
+  test:
+    if: github.event.repository.owner.login == 'git-for-windows'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/init-g4w-sdk-for-pacman
+      - run: node --test
