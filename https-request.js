@@ -41,7 +41,7 @@ module.exports = async (context, hostname, method, requestPath, body, headers) =
         } else {
             if (typeof body === 'object') body = JSON.stringify(body)
             headers['Content-Type'] = 'application/json'
-            headers['Content-Length'] = body.length
+            headers['Content-Length'] = Buffer.byteLength(body, 'utf8')
             writeBody = req => {
                 req.write(body)
                 req.end()
@@ -56,6 +56,11 @@ module.exports = async (context, hostname, method, requestPath, body, headers) =
         path: requestPath,
         headers
     }
+    context.log('GitHub REST API call:', JSON.stringify({
+        ...options,
+        headers: { ...headers, ...(headers.Authorization ? { Authorization: '<redacted>' } : {}) },
+        body: typeof body === 'string' ? body : body && `<file ${body.path}>`
+    }, null, 2))
     return new Promise((resolve, reject) => {
         try {
             const https = require('https')
