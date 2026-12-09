@@ -73,29 +73,39 @@ const updateCheckRun = async (context, token, owner, repo, checkRunId, appendTex
 
   const statusUpdate = conclusion ? { status: 'completed', conclusion } : {}
 
-  const checkRun = await githubApiRequest(
-    context,
-    token,
-    'PATCH',
-    `/repos/${owner}/${repo}/check-runs/${checkRunId}`, {
-      output,
-      ...statusUpdate
+  // Sending the same complete update again is safe, so retry with growing delays
+  const retryDelays = [5000, 10000, 20000]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const checkRun = await githubApiRequest(
+        context,
+        token,
+        'PATCH',
+        `/repos/${owner}/${repo}/check-runs/${checkRunId}`, {
+          output,
+          ...statusUpdate
+        }
+      )
+
+      // A successful HTTP status alone does not prove that the update took effect
+      const mismatched = [
+        checkRun?.id !== checkRunId && 'id',
+        ...['title', 'summary', 'text']
+          .filter(key => checkRun?.output?.[key] !== output[key]),
+        ...Object.keys(statusUpdate)
+          .filter(key => checkRun?.[key] !== statusUpdate[key])
+      ].filter(Boolean)
+      if (mismatched.length) {
+        throw new Error(`Check Run ${checkRunId} did not accept the update (mismatched: ${mismatched.join(', ')})`)
+      }
+
+      return output
+    } catch (e) {
+      if (attempt >= retryDelays.length) throw e
+      context.log(`Retrying in ${retryDelays[attempt] / 1000} seconds after:`, e)
+      await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]))
     }
-  )
-
-  // A successful HTTP status alone does not prove that the update took effect
-  const mismatched = [
-    checkRun?.id !== checkRunId && 'id',
-    ...['title', 'summary', 'text']
-      .filter(key => checkRun?.output?.[key] !== output[key]),
-    ...Object.keys(statusUpdate)
-      .filter(key => checkRun?.[key] !== statusUpdate[key])
-  ].filter(Boolean)
-  if (mismatched.length) {
-    throw new Error(`Check Run ${checkRunId} did not accept the update (mismatched: ${mismatched.join(', ')})`)
   }
-
-  return output
 }
 
 const crypto = require('crypto')

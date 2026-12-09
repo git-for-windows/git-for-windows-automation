@@ -22,6 +22,12 @@ function mockApi(t, handler) {
       return handler(method, path, payload)
     }
   )
+  const delays = []
+  t.mock.method(global, 'setTimeout', (resolve, delay) => {
+    delays.push(delay)
+    resolve()
+  })
+  return delays
 }
 
 test('an accepted request must contain the requested update', async t => {
@@ -29,7 +35,7 @@ test('an accepted request must contain the requested update', async t => {
     null, 'id', 'title', 'summary', 'text', 'status', 'conclusion', 'output'
   ]) {
     await t.test(field || 'matching response', async t => {
-      mockApi(t, (method, path, payload) => {
+      const delays = mockApi(t, (method, path, payload) => {
         if (method === 'GET') return { output: { ...initialOutput } }
         assert.equal(method, 'PATCH')
         const response = {
@@ -43,12 +49,33 @@ test('an accepted request must contain the requested update', async t => {
         console, 'token', 'owner', 'repo', 123,
         tagged, 'success', title, title
       )
-      if (field) await assert.rejects(update, /Check Run 123/)
-      else assert.deepEqual(await update, {
+      if (field) {
+        await assert.rejects(update, /Check Run 123/)
+        assert.deepEqual(delays, [5000, 10000, 20000])
+      } else assert.deepEqual(await update, {
         title, summary: title, text: `${initialOutput.text}\n${tagged}`
       })
     })
   }
+})
+
+test('a failed update is retried with the same request', async t => {
+  const patches = []
+  const delays = mockApi(t, (method, path, payload) => {
+    if (method === 'GET') return { output: { ...initialOutput } }
+    patches.push(payload)
+    if (patches.length === 1) throw { statusCode: 502 }
+    const response = { id: 123, ...payload, output: { ...payload.output } }
+    if (patches.length === 2) response.output.text = 'old value'
+    return response
+  })
+  assert.deepEqual(await updateCheckRun(
+    console, 'token', 'owner', 'repo', 123,
+    tagged, 'success', title, title
+  ), { title, summary: title, text: `${initialOutput.text}\n${tagged}` })
+  assert.deepEqual(delays, [5000, 10000])
+  assert.equal(patches.length, 3)
+  assert.deepEqual(patches[2], patches[0])
 })
 
 async function mockCheckRunState(t, readBack) {
