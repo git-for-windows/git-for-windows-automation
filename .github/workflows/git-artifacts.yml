@@ -565,7 +565,7 @@ jobs:
           name: ${{matrix.artifact.name}}-${{env.ARCHITECTURE}}
           path: artifacts
       - uses: actions/create-github-app-token@v3
-        if: (matrix.artifact.name == 'installer' || (matrix.artifact.name == 'portable' && env.IS_SNAPSHOT == 'true')) && github.event.inputs.architecture != 'i686'
+        if: (matrix.artifact.name == 'installer' || (matrix.artifact.name == 'portable' && env.IS_SNAPSHOT == 'true')) && env.ARCHITECTURE != 'i686'
         id: pr-comment-token
         with:
           app-id: ${{ secrets.GH_APP_ID }}
@@ -573,7 +573,7 @@ jobs:
           owner: ${{ env.OWNER }}
           repositories: ${{ env.REPO }}
       - name: Add a PR comment suggesting to validate the installer manually
-        if: matrix.artifact.name == 'installer' && github.event.inputs.architecture == 'x86_64' && env.IS_SNAPSHOT != 'true'
+        if: matrix.artifact.name == 'installer' && env.ARCHITECTURE == 'x86_64' && env.IS_SNAPSHOT != 'true'
         uses: actions/github-script@v9
         with:
           github-token: ${{ steps.pr-comment-token.outputs.token }}
@@ -602,7 +602,7 @@ jobs:
               await github.rest.issues.createComment(req)
             }
       - name: Add a PR comment with snapshot artifact links
-        if: (matrix.artifact.name == 'installer' || matrix.artifact.name == 'portable') && github.event.inputs.architecture != 'i686' && env.IS_SNAPSHOT == 'true'
+        if: (matrix.artifact.name == 'installer' || matrix.artifact.name == 'portable') && env.ARCHITECTURE != 'i686' && env.IS_SNAPSHOT == 'true'
         uses: actions/github-script@v9
         with:
           github-token: ${{ steps.pr-comment-token.outputs.token }}
