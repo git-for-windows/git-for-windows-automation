@@ -72,7 +72,7 @@ const updateCheckRun = async (context, token, owner, repo, checkRunId, appendTex
 
   const statusUpdate = conclusion ? { status: 'completed', conclusion } : {}
 
-  await githubApiRequest(
+  const checkRun = await githubApiRequest(
     context,
     token,
     'PATCH',
@@ -81,6 +81,18 @@ const updateCheckRun = async (context, token, owner, repo, checkRunId, appendTex
       ...statusUpdate
     }
   )
+
+  // A successful HTTP status alone does not prove that the update took effect
+  const mismatched = [
+    checkRun?.id !== checkRunId && 'id',
+    ...['title', 'summary', 'text']
+      .filter(key => checkRun?.output?.[key] !== output[key]),
+    ...Object.keys(statusUpdate)
+      .filter(key => checkRun?.[key] !== statusUpdate[key])
+  ].filter(Boolean)
+  if (mismatched.length) {
+    throw new Error(`Check Run ${checkRunId} did not accept the update (mismatched: ${mismatched.join(', ')})`)
+  }
 
   return output.text
 }
