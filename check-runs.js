@@ -57,14 +57,15 @@ const getOrCreateCheckRun = async (context, token, owner, repo, ref, checkRunNam
   return id
 }
 
-const updateCheckRun = async (context, token, owner, repo, checkRunId, appendText, conclusion, title, summary) => {
+const updateCheckRun = async (context, token, owner, repo, checkRunId, appendText, conclusion, title, summary, output) => {
   const githubApiRequest = require('./github-api-request')
-  let { output } = await githubApiRequest(
+  if (output) output = { ...output }
+  else ({ output } = await githubApiRequest(
     context,
     token,
     'GET',
     `/repos/${owner}/${repo}/check-runs/${checkRunId}`
-  )
+  ))
 
   if (title) output.title = title
   if (summary) output.summary = summary
@@ -94,7 +95,7 @@ const updateCheckRun = async (context, token, owner, repo, checkRunId, appendTex
     throw new Error(`Check Run ${checkRunId} did not accept the update (mismatched: ${mismatched.join(', ')})`)
   }
 
-  return output.text
+  return output
 }
 
 const crypto = require('crypto')
@@ -199,6 +200,8 @@ const initCheckRunState =  async (context, setSecret, appId, privateKey, owner, 
     ))
     state.ref = ref
     state.checkRunName = checkRunName
+    state.output = undefined
+    state.outputJob = process.env.GITHUB_JOB
     state.title = title
     state.summary = summary
     state.text = text
@@ -211,7 +214,7 @@ const initCheckRunState =  async (context, setSecret, appId, privateKey, owner, 
 
     await state.refreshToken()
 
-    state.text = await updateCheckRun(
+    state.output = await updateCheckRun(
       context,
       state.accessToken,
       state.owner,
@@ -220,9 +223,13 @@ const initCheckRunState =  async (context, setSecret, appId, privateKey, owner, 
       appendText,
       conclusion,
       title,
-      summary
+      summary,
+      // The state file is also copied to other jobs, which must read from GitHub
+      state.outputJob === process.env.GITHUB_JOB ? state.output : undefined
     )
+    state.text = state.output.text
     state.conclusion = conclusion
+    state.store()
   }
 
   state.store()
