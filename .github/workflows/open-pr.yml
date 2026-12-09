@@ -68,7 +68,7 @@ jobs:
           echo "repo=$repo" >>$GITHUB_OUTPUT
       - uses: actions/checkout@v7
       - name: Check downstream package maintenance
-        if: ${{ !inputs.upstream && inputs.package != 'innosetup' }}
+        if: ${{ env.UPSTREAM != 'true' && env.PACKAGE_TO_UPGRADE != 'innosetup' }}
         shell: bash
         run: |
           sh ./update-scripts/ensure-package-is-maintained.sh \
@@ -268,7 +268,7 @@ jobs:
               --force origin "HEAD:refs/heads/$branch"
           fi
       - name: open PR
-        if: steps.update.outputs.modified == 'true' && !inputs.upstream
+        if: steps.update.outputs.modified == 'true' && env.UPSTREAM != 'true'
         uses: actions/github-script@v9
         with:
           github-token: ${{ steps.setup.outputs.token }}

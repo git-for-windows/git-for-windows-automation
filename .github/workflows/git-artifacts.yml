@@ -40,6 +40,7 @@ env:
   TAG_GIT_WORKFLOW_RUN_ID: "${{github.event.inputs.tag_git_workflow_run_id}}"
   EXISTING_GIT_TAG: "${{github.event.inputs.existing_git_tag}}"
   BUILD_EXTRA_REV_FOR_EXISTING_GIT_TAG: "${{github.event.inputs.build_extra_rev_for_existing_git_tag}}"
+  PR_COMMENT_URL: "${{github.event.inputs.pr_comment_url}}"
 
 defaults:
   run:
@@ -145,9 +146,9 @@ jobs:
           text: >-
             For details, see [this run](https://github.com/${{
             github.repository }}/actions/runs/${{ github.run_id }}).${{
-            inputs.pr_comment_url && format(
+            env.PR_COMMENT_URL && format(
             ' Requested in [this PR comment]({0}).',
-            inputs.pr_comment_url) || '' }}
+            env.PR_COMMENT_URL) || '' }}
           details-url: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id}}"
       - name: Re-publish bundle-artifacts so the next job can easily use it
         uses: actions/upload-artifact@v7
@@ -564,7 +565,7 @@ jobs:
           name: ${{matrix.artifact.name}}-${{env.ARCHITECTURE}}
           path: artifacts
       - uses: actions/create-github-app-token@v3
-        if: (matrix.artifact.name == 'installer' || (matrix.artifact.name == 'portable' && env.IS_SNAPSHOT == 'true')) && github.event.inputs.architecture != 'i686'
+        if: (matrix.artifact.name == 'installer' || (matrix.artifact.name == 'portable' && env.IS_SNAPSHOT == 'true')) && env.ARCHITECTURE != 'i686'
         id: pr-comment-token
         with:
           app-id: ${{ secrets.GH_APP_ID }}
@@ -572,7 +573,7 @@ jobs:
           owner: ${{ env.OWNER }}
           repositories: ${{ env.REPO }}
       - name: Add a PR comment suggesting to validate the installer manually
-        if: matrix.artifact.name == 'installer' && github.event.inputs.architecture == 'x86_64' && env.IS_SNAPSHOT != 'true'
+        if: matrix.artifact.name == 'installer' && env.ARCHITECTURE == 'x86_64' && env.IS_SNAPSHOT != 'true'
         uses: actions/github-script@v9
         with:
           github-token: ${{ steps.pr-comment-token.outputs.token }}
@@ -601,7 +602,7 @@ jobs:
               await github.rest.issues.createComment(req)
             }
       - name: Add a PR comment with snapshot artifact links
-        if: (matrix.artifact.name == 'installer' || matrix.artifact.name == 'portable') && github.event.inputs.architecture != 'i686' && env.IS_SNAPSHOT == 'true'
+        if: (matrix.artifact.name == 'installer' || matrix.artifact.name == 'portable') && env.ARCHITECTURE != 'i686' && env.IS_SNAPSHOT == 'true'
         uses: actions/github-script@v9
         with:
           github-token: ${{ steps.pr-comment-token.outputs.token }}
