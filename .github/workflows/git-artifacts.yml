@@ -60,6 +60,7 @@ jobs:
       mingw_package_prefix: ${{steps.configure-environment.outputs.MINGW_PACKAGE_PREFIX}}
       sdk_repo_arch: ${{steps.configure-environment.outputs.SDK_REPO_ARCH}}
       check-run-state: ${{steps.check-run-state.outputs.check-run-state}}
+      pr-number: ${{steps.pr-number.outputs.pr-number}}
     steps:
       - name: clone git-for-windows-automation
         uses: actions/checkout@v7
@@ -150,6 +151,18 @@ jobs:
             ' Requested in [this PR comment]({0}).',
             env.PR_COMMENT_URL) || '' }}
           details-url: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id}}"
+      - name: Determine the PR number from the PR comment URL
+        id: pr-number
+        run: |
+          if test -z "$PR_COMMENT_URL" && test "$IS_SNAPSHOT" = true
+          then
+            exit 0 # snapshots built from pushes to `main` have no PR
+          fi
+          [[ "$PR_COMMENT_URL" =~ ^https://github\.com/$OWNER/$REPO/pull/([1-9][0-9]*)#issuecomment-[0-9]+$ ]] || {
+            echo "::error::Invalid PR comment URL: '$PR_COMMENT_URL'" >&2
+            exit 1
+          }
+          echo "pr-number=${BASH_REMATCH[1]}" >>$GITHUB_OUTPUT
       - name: Re-publish bundle-artifacts so the next job can easily use it
         uses: actions/upload-artifact@v7
         with:
@@ -424,6 +437,7 @@ jobs:
       MINGW_PREFIX: ${{ needs.pkg.outputs.mingw-prefix }}
       MINGW_PACKAGE_PREFIX: ${{ needs.pkg.outputs.mingw_package_prefix }}
       SDK_REPO_ARCH: ${{ needs.pkg.outputs.sdk_repo_arch }}
+      PR_NUMBER: ${{ needs.pkg.outputs.pr-number }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.pkg.outputs.artifact_matrix) }}
@@ -585,24 +599,21 @@ jobs:
             The [installer](${installerURL}) was built successfully;
             Please download, install, and run through [the pre-flight check-list](${preFlightChecklistURL}).`
 
-            const fs = require('fs')
-            const gitSHA = fs.readFileSync('bundle-artifacts/git-commit-oid')
-            const q = `repo:${process.env.OWNER}/${process.env.REPO}+is:pr+is:open+${gitSHA}`
-            const { data } = await github.rest.search.issuesAndPullRequests({ q })
-            if (data.items.length !== 1) {
-              core.warning(`${data.items.length} PRs found for ${gitSHA}, not posting a comment, would have posted:\n${body}`)
-            } else {
-              const req = {
-                owner: process.env.OWNER,
-                repo: process.env.REPO,
-                issue_number: data.items[0].number,
-                body: `${body}\n@${data.items[0].user.login} ☝️`,
-              }
-
-              await github.rest.issues.createComment(req)
+            const { data: pr } = await github.rest.pulls.get({
+              owner: process.env.OWNER,
+              repo: process.env.REPO,
+              pull_number: process.env.PR_NUMBER
+            })
+            const req = {
+              owner: process.env.OWNER,
+              repo: process.env.REPO,
+              issue_number: process.env.PR_NUMBER,
+              body: `${body}\n@${pr.user.login} ☝️`,
             }
+
+            await github.rest.issues.createComment(req)
       - name: Add a PR comment with snapshot artifact links
-        if: (matrix.artifact.name == 'installer' || matrix.artifact.name == 'portable') && env.ARCHITECTURE != 'i686' && env.IS_SNAPSHOT == 'true'
+        if: (matrix.artifact.name == 'installer' || matrix.artifact.name == 'portable') && env.ARCHITECTURE != 'i686' && env.IS_SNAPSHOT == 'true' && env.PR_NUMBER != ''
         uses: actions/github-script@v9
         with:
           github-token: ${{ steps.pr-comment-token.outputs.token }}
@@ -614,16 +625,7 @@ jobs:
             const label = artifactName === 'installer' ? 'Installer' : 'Portable Git'
             const line = `[${label}](${artifactURL}) (${version}, ${arch})`
 
-            const fs = require('fs')
-            const gitSHA = fs.readFileSync('bundle-artifacts/git-commit-oid').toString().trim()
-            const q = `repo:${process.env.OWNER}/${process.env.REPO}+is:pr+is:open+${gitSHA}`
-            const { data } = await github.rest.search.issuesAndPullRequests({ q })
-            if (data.items.length !== 1) {
-              core.warning(`${data.items.length} PRs found for ${gitSHA}, skipping PR comment`)
-              return
-            }
-
-            const prNumber = data.items[0].number
+            const prNumber = process.env.PR_NUMBER
             const { data: comments } = await github.rest.issues.listComments({
               owner: process.env.OWNER,
               repo: process.env.REPO,

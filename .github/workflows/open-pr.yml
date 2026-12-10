@@ -23,12 +23,17 @@ on:
         description: Git for Windows issue to report the upstream update on
         type: number
         required: false
+      issue_comment_url:
+        description: URL of the issue (or PR) comment that requested this update
+        type: string
+        required: true
 
 env:
   PACKAGE_TO_UPGRADE: ${{ github.event.inputs.package }}
   UPGRADE_TO_VERSION: ${{ github.event.inputs.version }}
   UPSTREAM: ${{ inputs.upstream }}
   ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
+  ISSUE_COMMENT_URL: ${{ github.event.inputs.issue_comment_url }}
   OWNER: 'git-for-windows'
   ACTOR: "${{ github.event.inputs.actor || github.triggering_actor }}"
 
@@ -41,6 +46,11 @@ jobs:
         id: repo
         shell: bash
         run: |
+          [[ "$ISSUE_COMMENT_URL" =~ ^(https://github\.com/$OWNER/(git/issues|msys2-runtime/pull)/[1-9][0-9]*)#issuecomment-[0-9]+$ ]] || {
+            echo "::error::Invalid issue_comment_url: '$ISSUE_COMMENT_URL'" >&2
+            exit 1
+          }
+          echo "ISSUE_URL=${BASH_REMATCH[1]}" >>$GITHUB_ENV &&
           if test -n "$ISSUE_NUMBER" &&
              { test "$UPSTREAM" != true ||
                ! [[ "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]]; }
@@ -282,12 +292,8 @@ jobs:
               else if (name === 'mingw-w64-git-lfs') body = `See https://github.com/git-lfs/git-lfs/releases/tag/v${version} for details.`
               else if (name === 'mingw-w64-pcre2') body = `See https://github.com/PCRE2Project/pcre2/blob/pcre2-${version}/ChangeLog for details.`
 
-              const terms = 'type:issue repo:git-for-windows/git state:open author:app/github-actions label:component-update'
-              const [verb, q] = name === 'msys2-runtime'
-                ? ['corresponds to', `type:pr repo:git-for-windows/msys2-runtime state:open ${version}`]
-                : ['closes', `"[New ${name.replace(/^mingw-w64-/, '')} version]" (${version} OR v${version}) in:title ${terms}`]
-              const { data } = await github.rest.search.issuesAndPullRequests({ q })
-              if (data.total_count) body = `${body ? `${body}\n\n` : ''}This ${verb} ${data.items[0].html_url}`
+              const verb = name === 'msys2-runtime' ? 'corresponds to' : 'closes'
+              body = `${body ? `${body}\n\n` : ''}This ${verb} ${process.env.ISSUE_URL}`
             } catch (e) {
               console.log(e)
             }

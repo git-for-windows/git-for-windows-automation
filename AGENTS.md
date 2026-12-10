@@ -50,8 +50,15 @@ The helper app also parses check-run names and summaries to drive cascading beha
 - Check-run names: `tag-git`, `git-artifacts-x86_64`, `git-artifacts-i686`, `git-artifacts-aarch64`, `deploy`, `build`
 - Summary patterns like `Tag Git <version> @<sha>` and `Build Git <version> artifacts from commit <sha>`
 - Artifact names: `bundle-artifacts`, `pkg-<arch>`, `sha256sums`, `<artifact>-<arch>` (e.g., `installer-x86_64`)
+- `release-git.yml`'s `run-name` ends in `(requested in <pr_comment_url>)`; the helper parses it from the completed run's `display_title` to find the PR to finalize
 
 Changing any of these without updating `gfw-helper-github-app` will break the automation.
+
+### Pass the requesting comment's URL, never search
+
+Do not use GitHub's Search API to find the PR or issue that a run belongs to: its index lags, so such lookups regularly fail. Instead, the helper passes the URL of the slash-command comment, as `pr_comment_url` (`tag-git.yml`, `git-artifacts.yml`, `release-git.yml`) or `issue_comment_url` (`open-pr.yml`), and the workflows parse the PR or issue number from it, failing early if it is malformed. Only push-triggered snapshots have no URL. Workflow runs expose neither their inputs nor their job summaries via the REST API ([community discussion](https://github.com/orgs/community/discussions/27649)), which is why `release-git.yml` puts the URL into its `run-name`.
+
+Dispatching an undeclared input fails, and so does omitting a required one (both with HTTP 422). Therefore, deploy a new required input here and the helper change that passes it back to back; either order breaks the affected slash commands in between.
 
 ## Key Workflows
 
