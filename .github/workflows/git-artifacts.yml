@@ -347,11 +347,26 @@ jobs:
           then
             printf '#!/bin/sh\n\nexec '$MINGW_PREFIX'/bin/git.exe "$@"\n' >/usr/bin/git
           fi &&
-          (
+          build_package () (
             cd /usr/src/MINGW-packages/mingw-w64-git/src/git &&
             /usr/src/build-extra/please.sh build-mingw-w64-git --reset-pkgrel --only-$ARCHITECTURE $BUILD_SRC \
               -o "$GITHUB_WORKSPACE"/artifacts HEAD
+            echo $? >"$build_status"
           ) &&
+          # On ARM64, makepkg-mingw has reported success without starting the build.
+          build_log="$RUNNER_TEMP/build-git.log" &&
+          build_status="$RUNNER_TEMP/build-git.status" &&
+          attempt=1 &&
+          while build_package 2>&1 | tee "$build_log" || exit 1
+            test "$(cat "$build_status")" != 0
+          do
+            test "$attempt" -lt 3 &&
+            grep -q '^cp: cannot stat .*/\*-.*-any\.pkg\.tar\.xz' "$build_log" &&
+            ! grep -Fq 'Making package:' "$build_log" ||
+            exit 1
+            attempt=$(($attempt+1))
+            echo "::warning::Package build did not start; retrying (attempt $attempt of 3)"
+          done &&
           cp bundle-artifacts/ver artifacts/ &&
           if test -n "$GPGKEY"
           then
