@@ -465,6 +465,7 @@ jobs:
       sha256sum-mingit: ${{ steps.build.outputs.sha256sum-mingit }}
       sha256sum-mingit-busybox: ${{ steps.build.outputs.sha256sum-mingit-busybox }}
       sha256sum-nuget: ${{ steps.build.outputs.sha256sum-nuget }}
+      installer-url: ${{ matrix.artifact.name == 'installer' && steps.upload-artifact.outputs.artifact-url || '' }}
     steps:
       - name: clone git-for-windows-automation
         if: needs.pkg.outputs.check-run-state != '' && always()
@@ -612,32 +613,6 @@ jobs:
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.OWNER }}
           repositories: ${{ env.REPO }}
-      - name: Add a PR comment suggesting to validate the installer manually
-        if: matrix.artifact.name == 'installer' && env.ARCHITECTURE == 'x86_64' && env.IS_SNAPSHOT != 'true'
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ steps.pr-comment-token.outputs.token }}
-          script: |
-            const installerURL = ${{ toJSON(steps.upload-artifact.outputs.artifact-url) }}
-            const preFlightChecklistURL = 'https://github.com/git-for-windows/build-extra/blob/HEAD/installer/checklist.txt'
-            const body = `## Validate the installer manually
-
-            The [installer](${installerURL}) was built successfully;
-            Please download, install, and run through [the pre-flight check-list](${preFlightChecklistURL}).`
-
-            const { data: pr } = await github.rest.pulls.get({
-              owner: process.env.OWNER,
-              repo: process.env.REPO,
-              pull_number: process.env.PR_NUMBER
-            })
-            const req = {
-              owner: process.env.OWNER,
-              repo: process.env.REPO,
-              issue_number: process.env.PR_NUMBER,
-              body: `${body}\n@${pr.user.login} ☝️`,
-            }
-
-            await github.rest.issues.createComment(req)
       - name: Add a PR comment with snapshot artifact links
         if: (matrix.artifact.name == 'installer' || matrix.artifact.name == 'portable') && env.ARCHITECTURE != 'i686' && env.IS_SNAPSHOT == 'true' && env.PR_NUMBER != ''
         uses: actions/github-script@v9
@@ -716,6 +691,7 @@ jobs:
       MINGW_PREFIX: ${{ needs.pkg.outputs.mingw-prefix }}
       GIT_VERSION: ${{ needs.pkg.outputs.git-version }}
       IS_SNAPSHOT: ${{ needs.pkg.outputs.is-snapshot }}
+      PR_NUMBER: ${{ needs.pkg.outputs.pr-number }}
     steps:
       - name: clone git-for-windows-automation
         if: needs.pkg.outputs.check-run-state != ''
@@ -823,6 +799,40 @@ jobs:
             $invalid | Format-List Path, Status
             exit 1
           }
+      - uses: actions/create-github-app-token@v3
+        if: env.ARCHITECTURE == 'x86_64' && env.IS_SNAPSHOT != 'true'
+        id: pr-comment-token
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.OWNER }}
+          repositories: ${{ env.REPO }}
+      - name: Add a PR comment suggesting to validate the installer manually
+        if: env.ARCHITECTURE == 'x86_64' && env.IS_SNAPSHOT != 'true'
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ steps.pr-comment-token.outputs.token }}
+          script: |
+            const installerURL = ${{ toJSON(needs.artifacts.outputs.installer-url) }}
+            const preFlightChecklistURL = 'https://github.com/git-for-windows/build-extra/blob/HEAD/installer/checklist.txt'
+            const body = `## Validate the installer manually
+
+            The [installer](${installerURL}) was built successfully;
+            Please download, install, and run through [the pre-flight check-list](${preFlightChecklistURL}).`
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner: process.env.OWNER,
+              repo: process.env.REPO,
+              pull_number: process.env.PR_NUMBER
+            })
+            const req = {
+              owner: process.env.OWNER,
+              repo: process.env.REPO,
+              issue_number: process.env.PR_NUMBER,
+              body: `${body}\n@${pr.user.login} ☝️`,
+            }
+
+            await github.rest.issues.createComment(req)
       - name: update check-run
         if: needs.pkg.outputs.check-run-state != ''
         uses: ./.github/actions/check-run-action
