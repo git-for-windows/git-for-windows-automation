@@ -61,6 +61,8 @@ jobs:
       sdk_repo_arch: ${{steps.configure-environment.outputs.SDK_REPO_ARCH}}
       check-run-state: ${{steps.check-run-state.outputs.check-run-state}}
       pr-number: ${{steps.pr-number.outputs.pr-number}}
+      git-version: ${{ env.GIT_VERSION }}
+      is-snapshot: ${{ env.IS_SNAPSHOT }}
     steps:
       - name: clone git-for-windows-automation
         uses: actions/checkout@v7
@@ -593,6 +595,15 @@ jobs:
         with:
           name: ${{matrix.artifact.name}}-${{env.ARCHITECTURE}}
           path: artifacts
+      - name: Publish installer checklist
+        if: matrix.artifact.name == 'installer'
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-checklist
+          path: |
+            ${{ steps.build-extra.outputs.result }}/installer/run-checklist.sh
+            ${{ steps.build-extra.outputs.result }}/installer/ui-tests/
+          if-no-files-found: error
       - uses: actions/create-github-app-token@v3
         if: (matrix.artifact.name == 'installer' || (matrix.artifact.name == 'portable' && env.IS_SNAPSHOT == 'true')) && env.ARCHITECTURE != 'i686'
         id: pr-comment-token
@@ -685,15 +696,51 @@ jobs:
           app-id: ${{ secrets.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           append-text: 'Built ${{ matrix.artifact.name }}'
+      - name: update check-run if failed or canceled
+        if: needs.pkg.outputs.check-run-state != '' && (failure() || cancelled())
+        uses: ./.github/actions/check-run-action
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          append-text: "${{ format('Completed: {0}', job.status) }}."
+          conclusion: ${{ job.status }}
+  installer-tests:
+    name: Test installer
+    needs: [pkg, artifacts]
+    if: contains(fromJSON(needs.pkg.outputs.artifact_matrix).artifact.*.name, 'installer')
+    runs-on: ${{ github.event.inputs.architecture == 'aarch64' && 'windows-11-arm' || 'windows-latest' }}
+    permissions:
+      contents: read
+    env:
+      MSYSTEM: ${{ needs.pkg.outputs.msystem }}
+      MINGW_PREFIX: ${{ needs.pkg.outputs.mingw-prefix }}
+      GIT_VERSION: ${{ needs.pkg.outputs.git-version }}
+      IS_SNAPSHOT: ${{ needs.pkg.outputs.is-snapshot }}
+    steps:
+      - name: clone git-for-windows-automation
+        if: needs.pkg.outputs.check-run-state != ''
+        uses: actions/checkout@v7
+      - name: restore check-run state
+        if: needs.pkg.outputs.check-run-state != ''
+        run: |
+          base64 -d <(echo "${{ needs.pkg.outputs.check-run-state }}") >"$RUNNER_TEMP/check-run.state"
+      - name: Download installer
+        uses: actions/download-artifact@v8
+        with:
+          name: installer-${{ env.ARCHITECTURE }}
+          path: artifacts
+      - name: Download installer checklist
+        uses: actions/download-artifact@v8
+        with:
+          name: installer-checklist
+          path: installer-checklist
       - name: Prepare a clean install for UI tests
         id: ui-tests
-        if: matrix.artifact.name == 'installer'
         shell: pwsh
-        env:
-          BUILD_EXTRA: ${{ steps.build-extra.outputs.result }}
         run: |
+          New-Item -ItemType Directory -Force $env:HOME | Out-Null
           # Older build-extra revisions still use the non-UI checklist.
-          $checklist = "$env:BUILD_EXTRA/installer/run-checklist.sh"
+          $checklist = "installer-checklist\run-checklist.sh"
           if (-not (Select-String -Path $checklist -SimpleMatch REQUIRE_UI_TESTS -Quiet)) {
             exit 0
           }
@@ -707,7 +754,6 @@ jobs:
           if (-not $profile) { throw 'Could not find the Windows user profile' }
           "profile=$profile" >> $env:GITHUB_OUTPUT
       - name: Run the installer
-        if: matrix.artifact.name == 'installer'
         shell: pwsh
         run: |
           $exePath = Get-ChildItem -Path artifacts/*.exe | %{$_.FullName}
@@ -720,7 +766,7 @@ jobs:
           "$env:ProgramFiles\Git\usr\bin" | Out-File -Encoding ascii -Append $env:GITHUB_PATH
           "$env:ProgramFiles\Git\${{env.MINGW_PREFIX}}\bin" | Out-File -Encoding ascii -Append $env:GITHUB_PATH
       - name: Publish installer log
-        if: matrix.artifact.name == 'installer' && (failure() || success())
+        if: failure() || success()
         uses: actions/upload-artifact@v7
         with:
           name: installer.log
@@ -732,7 +778,6 @@ jobs:
           HOME: ${{ steps.ui-tests.outputs.profile }}
           USERPROFILE: ${{ steps.ui-tests.outputs.profile }}
       - name: Validate installer
-        if: matrix.artifact.name == 'installer'
         timeout-minutes: 20
         shell: bash
         env:
@@ -746,8 +791,8 @@ jobs:
           cygpath -aw / &&
           git.exe version --build-options >version &&
           cat version &&
-          grep "$(sed -e 's|^v||' -e 's|-|.|g' <bundle-artifacts/next_version)" version &&
-          checklist=${{ toJSON(steps.build-extra.outputs.result) }}/installer/run-checklist.sh &&
+          grep "$(printf '%s\n' "$GIT_VERSION" | sed -e 's|^v||' -e 's|-|.|g')" version &&
+          checklist=installer-checklist/run-checklist.sh &&
           # cannot test SSH keys in read-only mode, skip test for now
           sed -i 's|git@ssh.dev.azure.com:v3/git-for-windows/git/git|https://github.com/git/git|' "$checklist" &&
           sh -x "$checklist"
@@ -756,10 +801,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ui-tests-${{ env.ARCHITECTURE }}
-          path: ${{ steps.build-extra.outputs.result }}/installer/ui-tests/
+          path: installer-checklist/ui-tests/
       - name: Validate Git code signatures
         if: >-
-          matrix.artifact.name == 'installer' &&
           github.repository_owner == 'git-for-windows' &&
           env.IS_SNAPSHOT != 'true'
         shell: pwsh
@@ -780,7 +824,7 @@ jobs:
             exit 1
           }
       - name: update check-run
-        if: needs.pkg.outputs.check-run-state != '' && matrix.artifact.name == 'installer'
+        if: needs.pkg.outputs.check-run-state != ''
         uses: ./.github/actions/check-run-action
         with:
           app-id: ${{ secrets.GH_APP_ID }}
@@ -796,7 +840,8 @@ jobs:
           conclusion: ${{ job.status }}
   sha256sums:
     runs-on: ubuntu-latest
-    needs: ['pkg', 'artifacts']
+    needs: [pkg, artifacts, installer-tests]
+    if: ${{ !cancelled() && !failure() }}
     steps:
       - name: gather all SHA-256 checksums
         uses: actions/github-script@v9
