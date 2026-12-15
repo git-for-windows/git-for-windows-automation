@@ -166,7 +166,18 @@ jobs:
           cd "/usr/src/$REPO/${package_path-$PACKAGE_TO_UPGRADE}" &&
           if test "$UPSTREAM" = true
           then
-            upstream_version="$(sed -n 's/^pkgver=//p' PKGBUILD)" || exit 1
+            if test "$PACKAGE_TO_UPGRADE" = bash
+            then
+              basever="$(sed -n 's/^_basever=\([0-9.]*\)$/\1/p' PKGBUILD)" &&
+              patchlevel="$(sed -n 's/^_patchlevel=\([0-9]*\)$/\1/p' PKGBUILD)" || exit 1
+              upstream_version=
+              if test -n "$basever" && test -n "$patchlevel"
+              then
+                upstream_version="$basever.$patchlevel"
+              fi
+            else
+              upstream_version="$(sed -n 's/^pkgver=//p' PKGBUILD)" || exit 1
+            fi
             if test -z "$upstream_version"
             then
               echo "::error::No pkgver in $PACKAGE_TO_UPGRADE/PKGBUILD" >&2
