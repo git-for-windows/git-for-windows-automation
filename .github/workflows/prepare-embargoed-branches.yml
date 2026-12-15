@@ -12,6 +12,10 @@ on:
         default: false
         type: boolean
 
+env:
+  GIT_VERSION: ${{ github.event.inputs.version }}
+  MINGIT_ONLY: ${{ github.event.inputs.mingit-only }}
+
 jobs:
   prepare-embargoed-branches:
     runs-on: ubuntu-latest
@@ -61,4 +65,6 @@ jobs:
               console.log(callGit(['config', '--global', `http.https://github.com/${context.repo.owner}/${repo}.extraHeader`, header]))
             }
       - name: Prepare embargoed branches
-        run: sh -x ./prepare-embargoed-branches.sh ${{ inputs.mingit-only && '--mingit ' || ''}}"${{ inputs.version }}"
+        run: >-
+          sh -x ./prepare-embargoed-branches.sh
+          ${{ env.MINGIT_ONLY == 'true' && '--mingit' || '' }} "$GIT_VERSION"

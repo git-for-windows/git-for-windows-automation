@@ -50,8 +50,15 @@ The helper app also parses check-run names and summaries to drive cascading beha
 - Check-run names: `tag-git`, `git-artifacts-x86_64`, `git-artifacts-i686`, `git-artifacts-aarch64`, `deploy`, `build`
 - Summary patterns like `Tag Git <version> @<sha>` and `Build Git <version> artifacts from commit <sha>`
 - Artifact names: `bundle-artifacts`, `pkg-<arch>`, `sha256sums`, `<artifact>-<arch>` (e.g., `installer-x86_64`)
+- `release-git.yml`'s `run-name` ends in `(requested in <pr_comment_url>)`; the helper parses it from the completed run's `display_title` to find the PR to finalize
 
 Changing any of these without updating `gfw-helper-github-app` will break the automation.
+
+### Pass the requesting comment's URL, never search
+
+Do not use GitHub's Search API to find the PR or issue that a run belongs to: its index lags, so such lookups regularly fail. Instead, the helper passes the URL of the slash-command comment, as `pr_comment_url` (`tag-git.yml`, `git-artifacts.yml`, `release-git.yml`) or `issue_comment_url` (`open-pr.yml`), and the workflows parse the PR or issue number from it, failing early if it is malformed. Only push-triggered snapshots have no URL. Workflow runs expose neither their inputs nor their job summaries via the REST API ([community discussion](https://github.com/orgs/community/discussions/27649)), which is why `release-git.yml` puts the URL into its `run-name`.
+
+Dispatching an undeclared input fails, and so does omitting a required one (both with HTTP 422). Therefore, deploy a new required input here and the helper change that passes it back to back; either order breaks the affected slash commands in between.
 
 ## Key Workflows
 
@@ -322,6 +329,22 @@ When an AI agent operates inside a Git SDK, it should expect this layout and can
 
 ## Known Pitfalls
 
+### SDK subset regressions
+
+For an SDK file change, compare the exact SDK revisions and inspect
+`var/lib/pacman/local/<package-version>/files` in each revision to find
+its owning package and version. Trace the package change upstream before
+attributing the regression to the SDK itself.
+
+When a CI cache stores generated artifacts, ensure its key accounts for
+the inputs that determine their contents. If an input is not represented
+in the key, change the key when that input changes. Verify the intended
+behavior on both cache hits and misses.
+
+Turn a regression reproducer into an automated test when feasible;
+verify that it fails without the fix rather than treating it as a
+throwaway fixture.
+
 ### Sparse checkout and `--no-checkout` worktrees
 
 When a worktree is created with `--no-checkout`, its index starts empty. Even after `sparse-checkout set <cone>` and `checkout <ref> -- <path>`, only the explicitly checked-out paths are staged. A bare `git commit` (without a pathspec) will compare this sparse index against the parent and treat every path outside the cone as a deletion. Always pass a pathspec to `git commit` in such worktrees to limit the commit to the intended paths.
@@ -336,7 +359,14 @@ Package-specific version update scripts in `update-scripts/version/` run during 
 
 ## Validating Changes
 
-This repository has no local `npm test` or lint scripts. When making changes, validate by:
+Run `node --test` to test locally. The SDK subset test uses
+`D:\git-sdk-64` by default, or `GIT_SDK_PATH` if set. It uses the SDK's
+local `github/main` ref when available, otherwise `HEAD`; set
+`SDK_REVISION` to select another SDK commit. Set `AUTOMATION_REVISION` to
+test the action at another commit instead of the working tree. Local SDK
+subsets are reused in `.test-sdk/`.
+
+When making changes, also validate by:
 
 1. **Workflow filenames**: Check that any renamed workflows are also updated in `gfw-helper-github-app` dispatch logic.
 

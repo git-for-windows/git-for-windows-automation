@@ -30,6 +30,7 @@ env:
   REPO: "${{github.event.inputs.repo}}"
   REV: "${{github.event.inputs.rev}}"
   SNAPSHOT: "${{github.event.inputs.snapshot}}"
+  PR_COMMENT_URL: "${{github.event.inputs.pr_comment_url}}"
   CREATE_CHECK_RUN: "true"
   NODEJS_VERSION: 16
 
@@ -67,9 +68,9 @@ jobs:
           text: >-
             For details, see [this run](https://github.com/${{
             github.repository }}/actions/runs/${{ github.run_id }}).${{
-            inputs.pr_comment_url && format(
+            env.PR_COMMENT_URL && format(
             ' Requested in [this PR comment]({0}).',
-            inputs.pr_comment_url) || '' }}
+            env.PR_COMMENT_URL) || '' }}
           details-url: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id}}"
       - name: Configure user
         run:

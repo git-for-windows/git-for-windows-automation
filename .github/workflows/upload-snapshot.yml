@@ -275,7 +275,7 @@ jobs:
         with:
           app-id: ${{ secrets.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
-          append-text: "${{ inputs.dry_run && 'Created draft release at' || 'Created release at' }} ${{ github.server_url }}/${{ env.OWNER }}/${{ env.SNAPSHOTS_REPO }}/releases/tag/${{ steps.bundle-artifacts.outputs.ver }}"
+          append-text: "${{ env.DRY_RUN == 'true' && 'Created draft release at' || 'Created release at' }} ${{ github.server_url }}/${{ env.OWNER }}/${{ env.SNAPSHOTS_REPO }}/releases/tag/${{ steps.bundle-artifacts.outputs.ver }}"
       - name: clone gh-pages
         uses: actions/checkout@v7
         with:
@@ -304,7 +304,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.snapshots-token.outputs.result }}
         run: |
-          commit_message="${{ inputs.backfill && 'Backfill' || 'Add' }} snapshot: ${{ steps.bundle-artifacts.outputs.ver }}" &&
+          commit_message="${{ env.BACKFILL == 'true' && 'Backfill' || 'Add' }} snapshot: ${{ steps.bundle-artifacts.outputs.ver }}" &&
           git -C gh-pages \
             -c user.name="${{ github.actor }}" \
             -c user.email="${{ github.actor }}@noreply.github.com" \
@@ -335,7 +335,7 @@ jobs:
         with:
           app-id: ${{ secrets.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
-          append-text: "${{ inputs.dry_run && format('Opened gh-pages PR {0}', steps.push-gh-pages.outputs.pr-url) || 'Updated https://gitforwindows.org/git-snapshots (pending GitHub Pages deployment)' }}"
+          append-text: "${{ env.DRY_RUN == 'true' && format('Opened gh-pages PR {0}', steps.push-gh-pages.outputs.pr-url) || 'Updated https://gitforwindows.org/git-snapshots (pending GitHub Pages deployment)' }}"
       - name: mark check run as completed
         if: env.CREATE_CHECK_RUN != 'false' && always()
         uses: ./.github/actions/check-run-action

@@ -10,7 +10,7 @@ test $# = 1 || {
 # https://github.com/git-for-windows/gfw-helper-github-app); keep both
 # lists in sync.
 case "$1" in
-bash|curl|git-extra|git-for-windows-keyring|\
+curl|git-extra|git-for-windows-keyring|\
 msys2-runtime|msys2-runtime-3.3|openssh|openssl|pkgconf|\
 mingw-w64-busybox|mingw-w64-curl|mingw-w64-cv2pdb|mingw-w64-git|\
 mingw-w64-git-credential-manager|mingw-w64-git-lfs|mingw-w64-git-sizer|\

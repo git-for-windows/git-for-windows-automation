@@ -23,12 +23,17 @@ on:
         description: Git for Windows issue to report the upstream update on
         type: number
         required: false
+      issue_comment_url:
+        description: URL of the issue (or PR) comment that requested this update
+        type: string
+        required: true
 
 env:
   PACKAGE_TO_UPGRADE: ${{ github.event.inputs.package }}
   UPGRADE_TO_VERSION: ${{ github.event.inputs.version }}
   UPSTREAM: ${{ inputs.upstream }}
   ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
+  ISSUE_COMMENT_URL: ${{ github.event.inputs.issue_comment_url }}
   OWNER: 'git-for-windows'
   ACTOR: "${{ github.event.inputs.actor || github.triggering_actor }}"
 
@@ -41,6 +46,11 @@ jobs:
         id: repo
         shell: bash
         run: |
+          [[ "$ISSUE_COMMENT_URL" =~ ^(https://github\.com/$OWNER/(git/issues|msys2-runtime/pull)/[1-9][0-9]*)#issuecomment-[0-9]+$ ]] || {
+            echo "::error::Invalid issue_comment_url: '$ISSUE_COMMENT_URL'" >&2
+            exit 1
+          }
+          echo "ISSUE_URL=${BASH_REMATCH[1]}" >>$GITHUB_ENV &&
           if test -n "$ISSUE_NUMBER" &&
              { test "$UPSTREAM" != true ||
                ! [[ "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]]; }
@@ -68,7 +78,7 @@ jobs:
           echo "repo=$repo" >>$GITHUB_OUTPUT
       - uses: actions/checkout@v7
       - name: Check downstream package maintenance
-        if: ${{ !inputs.upstream && inputs.package != 'innosetup' }}
+        if: ${{ env.UPSTREAM != 'true' && env.PACKAGE_TO_UPGRADE != 'innosetup' }}
         shell: bash
         run: |
           sh ./update-scripts/ensure-package-is-maintained.sh \
@@ -156,7 +166,18 @@ jobs:
           cd "/usr/src/$REPO/${package_path-$PACKAGE_TO_UPGRADE}" &&
           if test "$UPSTREAM" = true
           then
-            upstream_version="$(sed -n 's/^pkgver=//p' PKGBUILD)" || exit 1
+            if test "$PACKAGE_TO_UPGRADE" = bash
+            then
+              basever="$(sed -n 's/^_basever=\([0-9.]*\)$/\1/p' PKGBUILD)" &&
+              patchlevel="$(sed -n 's/^_patchlevel=\([0-9]*\)$/\1/p' PKGBUILD)" || exit 1
+              upstream_version=
+              if test -n "$basever" && test -n "$patchlevel"
+              then
+                upstream_version="$basever.$patchlevel"
+              fi
+            else
+              upstream_version="$(sed -n 's/^pkgver=//p' PKGBUILD)" || exit 1
+            fi
             if test -z "$upstream_version"
             then
               echo "::error::No pkgver in $PACKAGE_TO_UPGRADE/PKGBUILD" >&2
@@ -268,7 +289,7 @@ jobs:
               --force origin "HEAD:refs/heads/$branch"
           fi
       - name: open PR
-        if: steps.update.outputs.modified == 'true' && !inputs.upstream
+        if: steps.update.outputs.modified == 'true' && env.UPSTREAM != 'true'
         uses: actions/github-script@v9
         with:
           github-token: ${{ steps.setup.outputs.token }}
@@ -282,12 +303,8 @@ jobs:
               else if (name === 'mingw-w64-git-lfs') body = `See https://github.com/git-lfs/git-lfs/releases/tag/v${version} for details.`
               else if (name === 'mingw-w64-pcre2') body = `See https://github.com/PCRE2Project/pcre2/blob/pcre2-${version}/ChangeLog for details.`
 
-              const terms = 'type:issue repo:git-for-windows/git state:open author:app/github-actions label:component-update'
-              const [verb, q] = name === 'msys2-runtime'
-                ? ['corresponds to', `type:pr repo:git-for-windows/msys2-runtime state:open ${version}`]
-                : ['closes', `"[New ${name.replace(/^mingw-w64-/, '')} version]" (${version} OR v${version}) in:title ${terms}`]
-              const { data } = await github.rest.search.issuesAndPullRequests({ q })
-              if (data.total_count) body = `${body ? `${body}\n\n` : ''}This ${verb} ${data.items[0].html_url}`
+              const verb = name === 'msys2-runtime' ? 'corresponds to' : 'closes'
+              body = `${body ? `${body}\n\n` : ''}This ${verb} ${process.env.ISSUE_URL}`
             } catch (e) {
               console.log(e)
             }
