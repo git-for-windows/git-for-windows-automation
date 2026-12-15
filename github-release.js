@@ -73,6 +73,13 @@ const unzip = async (zipFile, outputDirectory) => {
   const { mkdirSync } = require('fs')
   await mkdirSync(outputDirectory, { recursive: true })
   const { spawnSync } = require('child_process')
+  if (process.platform === 'win32') {
+    // Windows runners no longer have `unzip`; Windows' own `tar` handles .zip files
+    const tar = spawnSync(`${process.env.SystemRoot}\\System32\\tar.exe`, ['-xf', zipFile, '-C', outputDirectory])
+    if (tar.error) throw tar.error
+    if (tar.status !== 0) throw new Error(`Could not extract ${zipFile}: ${tar.stderr}`)
+    return
+  }
   const unzip = spawnSync('unzip', ['-d', outputDirectory, zipFile])
   if (unzip.error) throw unzip.error
 }
