@@ -10,6 +10,7 @@
     const version = process.argv[2]
 
     let [ , basever, patchlevel ] = version.match(/^(\d+\.\d+)\.(\d+)/)
+    if (process.env.UPSTREAM !== 'true') patchlevel = patchlevel.padStart(3, '0')
     let match
 
     const fs = require('fs')
@@ -17,8 +18,8 @@
     lines.forEach((line, i) => {
         if ((match = line.match(/^(\s*_basever=)\S+/))) {
             lines[i] = `${match[1]}${basever}`
-        } else if ((match = line.match(/^(\s*_patchlevel=)\S+\s(.*)/))) {
-            lines[i] = `${match[1]}${patchlevel.toString().padStart(3, "0")} ${match[2]}`
+        } else if ((match = line.match(/^(\s*_patchlevel=)\S+(.*)$/))) {
+            lines[i] = `${match[1]}${patchlevel}${match[2]}`
         } else if ((match = line.match(/^(\s*pkgrel=)\S+/))) {
             lines[i] = `${match[1]}${1}`
         }
