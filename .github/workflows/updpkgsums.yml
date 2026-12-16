@@ -84,6 +84,7 @@ jobs:
         with:
           result-encoding: string
           script: |
+            context.log ||= console.log
             const githubApiRequest = require('./github-api-request')
             const files = await githubApiRequest(
               context,
@@ -178,6 +179,7 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
+            context.log ||= console.log
             const githubApiRequest = require('./github-api-request')
             const pr = await githubApiRequest(
               context,
