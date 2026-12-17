@@ -4,7 +4,7 @@ run-name: Build${{ inputs.build_only == '' && ' and deploy' || '' }} ${{ !starts
 on: push
 
 env:
-  PACKAGE_TO_BUILD: "mingw-w64-git-extra"
+  PACKAGE_TO_BUILD: "git-extra"
   BUILD_ONLY: "true"
   OWNER: "git-for-windows"
   REPO: "build-extra"
@@ -24,10 +24,6 @@ jobs:
         env:
           GITHUB_CONTEXT: ${{ toJson(github) }}
           JOB_CONTEXT: ${{ toJson(job) }}
-          STEPS_CONTEXT: ${{ toJson(steps) }}
-          RUNNER_CONTEXT: ${{ toJson(runner) }}
-          STRATEGY_CONTEXT: ${{ toJson(secrets) }}
-          MATRIX_CONTEXT: ${{ toJson(matrix) }}
       - uses: actions/checkout@v7
 
         # Since we want to operate on _another_ repository, we sadly cannot use:
